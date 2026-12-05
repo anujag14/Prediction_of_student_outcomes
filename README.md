@@ -1,19 +1,46 @@
-In this paper, the primary objective is to apply 
-different machine learning techniques to predict outcomes of 
-students in learning environments. Personalised learning is an 
-integral part of modern education which compels us to tailor 
-strategies suitable for the same. 
+# 🎓 Student Outcomes Prediction
 
-This study predicts dropout likelihood, learning styles and engagement 
-levels of students by performing various ML techniques on the dataset. 
-Decision Trees, K-Nearest Neighbours (KNN) and Support Vector Machines 
-(SVM) are the classification models implemented on the dataset. 
-Besides, Random Forest, Gradient Boosting and Logistic 
-Regression were also performed on the dataset and the results 
-were analyzed. Multiple techniques were used for preparation and 
-pre-processing the data, handling class imbalance, encoding 
-categorical data and extraction of the useful features.
+Machine learning pipeline to predict student dropout likelihood, learning styles and engagement levels using classification models — supporting personalised learning and early intervention in education.
 
-Skills used:
-* Python
-* Machine Learning
+## 🔍 Key Results
+- Classified student dropout likelihood, learning styles and engagement across three prediction targets
+- Compared Decision Trees, KNN, SVM, Random Forest, Gradient Boosting and Logistic Regression
+- Applied SMOTE for class imbalance handling, categorical encoding and feature scaling throughout
+
+## 📌 Project Overview
+Personalised learning is central to modern education — but identifying at-risk students early requires reliable prediction models. This project applies multiple ML classification techniques to a student dataset, evaluating which models best predict dropout risk, preferred learning style and engagement level.
+
+**Core question:** Can a student's academic and behavioural profile predict their likelihood of dropping out?
+
+## 🛠️ Tech Stack
+| Layer | Tools |
+|-------|-------|
+| Machine Learning | Scikit-learn, Decision Tree, KNN, SVM, Random Forest, Gradient Boosting, Logistic Regression |
+| Data Processing | Python, Pandas, NumPy |
+| Class Imbalance | SMOTE |
+| Environment | Jupyter Notebook, Python 3 |
+
+## 📊 Models Implemented
+- **Decision Tree** — interpretable baseline classifier
+- **K-Nearest Neighbours (KNN)** — instance-based learning
+- **Support Vector Machine (SVM)** — high-dimensional boundary classification
+- **Random Forest** — ensemble method with built-in feature importance
+- **Gradient Boosting** — sequential ensemble for performance optimisation
+- **Logistic Regression** — probabilistic linear baseline
+
+## ⚙️ How to Run
+```bash
+git clone https://github.com/anujag14/Prediction_of_student_outcomes.git
+cd Prediction_of_student_outcomes
+pip install scikit-learn pandas numpy imbalanced-learn
+# Open the notebook in Jupyter
+```
+
+## 👩‍💻 Author
+**Anuja Gaikwad** — MSc Data Science (Distinction), Coventry University
+📧 anujag1430@gmail.com · [LinkedIn](https://linkedin.com/in/anujagaikwad) · [GitHub](https://github.com/anujag14)
+
+## 📄 License
+MIT License — free to use and adapt with attribution.
+
+
