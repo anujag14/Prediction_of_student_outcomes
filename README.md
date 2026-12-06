@@ -84,8 +84,8 @@ shuffled-label check.
 
 ## 🖥️ Interactive App
 
-Choose a dataset at the top (**Real university data**, **Kaggle learning data** or **Compare both**), then a
-section.
+Choose a dataset from the cards on the left (**Real university data**, **Kaggle learning data** or **Compare
+both**), then a section from the timeline underneath.
 
 **Real university data**
 
@@ -143,7 +143,8 @@ Comparison: the same models and settings on the Kaggle personalised learning dat
 git clone https://github.com/anujag14/student_outcomes_prediction.git
 cd student_outcomes_prediction
 pip install -r requirements.txt
-python train.py        # about 1 minute: writes results/ for both datasets
+python train.py        # about 1 minute: writes results/ for both datasets, including the
+                       # hold-out predictions and SHAP values the app loads, so it opens quickly
 streamlit run app.py
 ```
 
@@ -164,7 +165,8 @@ student_outcomes_prediction/
 ├── results/                                  # outputs of train.py
 │   ├── cv_metrics.csv · cv_multiclass.csv
 │   ├── sanity_checks.json · versions.json
-│   └── kaggle_cv_metrics.csv · kaggle_sanity_checks.json
+│   ├── kaggle_cv_metrics.csv · kaggle_sanity_checks.json
+│   └── holdout_*.csv · shap_real.npz · shap_kaggle.csv   # saved predictions the app loads
 └── README.md
 ```
 
@@ -203,5 +205,3 @@ student_outcomes_prediction/
 ## 📄 License
 
 Code: MIT License. Real data: CC BY 4.0 (Realinho et al., 2022). Comparison data: see its Kaggle page.
-
-

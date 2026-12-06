@@ -90,3 +90,9 @@ def load_kaggle():
 def kaggle_pipeline(name, pos_rate):
     pre = ColumnTransformer([("cat", OneHotEncoder(handle_unknown="ignore"), K_CAT), ("num", StandardScaler(), K_NUM)])
     return Pipeline([("prep", pre), ("model", make_model(name, pos_rate))])
+
+
+# ─── Fixed 20% hold-out split used for the charts in the app ───
+def holdout_split(y):
+    from sklearn.model_selection import train_test_split
+    return train_test_split(np.arange(len(y)), test_size=0.2, random_state=SEED, stratify=y)

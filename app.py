@@ -19,10 +19,9 @@ import shap
 import streamlit as st
 from sklearn.calibration import calibration_curve
 from sklearn.metrics import confusion_matrix, f1_score, precision_score, recall_score, roc_auc_score, roc_curve
-from sklearn.model_selection import train_test_split
 
 from so_core import (COURSES, K_CAT, K_NUM, MARITAL, MODELS, RESULTS, SEED, age_group, kaggle_pipeline, load,
-                     load_kaggle, pipeline, stage_columns)
+                     load_kaggle, pipeline, stage_columns, holdout_split)
 
 warnings.filterwarnings("ignore")
 st.set_page_config(page_title="Student Outcomes Prediction · Two Datasets Compared",
@@ -41,9 +40,9 @@ st.markdown(f"""
 @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Nunito+Sans:wght@400;600;800&display=swap');
 html, body, [class*="css"], .stMarkdown {{ font-family: 'Nunito Sans', sans-serif; color: {INK}; }}
 .stApp {{ background: linear-gradient(180deg, #F7F3FD 0%, #FFFFFF 340px); }}
-.block-container {{ padding-top: 3.2rem; max-width: 1320px; }}
+.block-container {{ padding-top: 3.2rem; max-width: 1440px; }}
 .masthead {{ display:flex; justify-content:space-between; align-items:flex-end; gap:1.5rem; flex-wrap:wrap;
-  border-bottom: 2px solid {LAV3}; padding: .4rem 0 1rem; margin-bottom: 1rem; }}
+  padding: .4rem 0 1rem; margin-bottom: 1rem; }}
 .masthead .eyebrow {{ font-size:.78rem; font-weight:800; letter-spacing:.16em; text-transform:uppercase; color:{LAV}; }}
 .masthead h1 {{ font-family:'Fraunces', serif; font-weight:800; font-size:2.3rem; line-height:1.1; color:{INK};
   margin:.25rem 0 .35rem; }}
@@ -58,14 +57,10 @@ html, body, [class*="css"], .stMarkdown {{ font-family: 'Nunito Sans', sans-seri
 .stat .l {{ font-size:.74rem; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:#7A6E93; }}
 .stat .v {{ font-family:'Fraunces', serif; font-size:1.9rem; font-weight:800; color:{INK}; line-height:1.15; }}
 .stat .s {{ font-size:.8rem; color:#7A6E93; }}
-.stat .bar {{ height:5px; border-radius:5px; background:{LAV}; width:42px; margin-bottom:.55rem; }}
-.stat.berry .bar {{ background:{BERRY}; }} .stat.honey .bar {{ background:{HONEY}; }} .stat.ink .bar {{ background:{INK}; }}
 .section {{ font-family:'Fraunces', serif; font-size:1.35rem; font-weight:800; color:{INK}; margin:1.3rem 0 .4rem; }}
-.section:after {{ content:""; display:block; width:56px; height:3px; border-radius:3px; background:{LAV2};
-  margin-top:.3rem; }}
-.note {{ background:#F6F2FC; border:1px solid #E6DDF5; padding:.8rem 1.05rem; border-radius:16px; font-size:.92rem;
+.note {{ margin-top:.7rem; background:#F6F2FC; border:1px solid #E6DDF5; padding:.8rem 1.05rem; border-radius:16px; font-size:.92rem;
   color:{INK}; }}
-.warn {{ background:#FBF0F5; border:1px solid #F0D3E1; padding:.8rem 1.05rem; border-radius:16px; font-size:.92rem;
+.warn {{ margin-top:.7rem; background:#FBF0F5; border:1px solid #F0D3E1; padding:.8rem 1.05rem; border-radius:16px; font-size:.92rem;
   color:{INK}; }}
 .rq {{ background:#fff; border:1px solid #E6DDF5; border-radius:20px; padding:1.15rem 1.35rem;
   box-shadow:0 6px 18px rgba(108,75,166,.07); }}
@@ -78,14 +73,38 @@ html, body, [class*="css"], .stMarkdown {{ font-family: 'Nunito Sans', sans-seri
 .conclusion b.n {{ font-family:'Fraunces', serif; color:{LAV}; font-size:1.1rem; margin-right:.4rem; }}
 div[data-testid="stSegmentedControl"] button, div[data-testid="stPills"] button {{ font-weight:700; }}
 .navlabel {{ font-size:.72rem; font-weight:800; letter-spacing:.14em; text-transform:uppercase; color:#7A6E93;
-  margin:.2rem 0 -.2rem; }}
+  margin:.3rem 0 .35rem; }}
+.st-key-navrail {{ position: sticky; top: 4.2rem; background:#fff; border:1px solid #E6DDF5; border-radius:22px;
+  padding:1rem .9rem 1.1rem; box-shadow:0 8px 24px rgba(108,75,166,.08); }}
+.st-key-dsnav div[role="radiogroup"] {{ gap:.45rem; flex-direction:column; align-items:stretch; }}
+.st-key-secnav div[role="radiogroup"] {{ flex-direction:column; align-items:stretch; }}
+.st-key-dsnav div[role="radiogroup"] label {{ width:100%; border:1px solid #E6DDF5; border-radius:14px;
+  padding:.6rem .75rem; background:#FBF9FE; font-weight:700; }}
+.st-key-dsnav div[role="radiogroup"] label:has(input:checked) {{ background:{LAV}; border-color:{LAV}; }}
+.st-key-dsnav div[role="radiogroup"] label:has(input:checked) p {{ color:#fff !important; }}
+.st-key-dsnav div[role="radiogroup"] label > div > div:not([data-testid]) {{ display:none; }}
+.st-key-dsnav div[role="radiogroup"] label, .st-key-secnav div[role="radiogroup"] label {{ display:flex !important;
+  box-sizing:border-box; }}
+.st-key-secnav div[role="radiogroup"] {{ gap:0; border-left:3px solid {LAV3}; margin-left:.55rem;
+  padding-left:.2rem; }}
+.st-key-secnav div[role="radiogroup"] label {{ width:100%; padding:.38rem .6rem; border-radius:10px;
+  position:relative; }}
+.st-key-secnav div[role="radiogroup"] label > div > div:not([data-testid]) {{ display:none; }}
+.st-key-secnav div[role="radiogroup"] label:before {{ content:""; position:absolute; left:-.62rem; top:50%;
+  width:11px; height:11px; margin-top:-5.5px; border-radius:50%; background:#fff; border:2px solid {LAV3}; }}
+.st-key-secnav div[role="radiogroup"] label:has(input:checked) {{ background:#F1EBFB; }}
+.st-key-secnav div[role="radiogroup"] label:has(input:checked):before {{ background:{LAV}; border-color:{LAV}; }}
+.st-key-secnav div[role="radiogroup"] label:has(input:checked) p {{ font-weight:800; color:{PLUM}; }}
+.railnote {{ font-size:.85rem; color:#7A6E93; margin-top:.6rem; }}
+.crumb {{ font-size:.8rem; color:#7A6E93; letter-spacing:.03em; margin-bottom:.4rem; }}
+.crumb b {{ color:{LAV}; }}
 .foot {{ border-top:2px solid {LAV3}; margin-top:2rem; padding-top:.7rem; font-size:.82rem; color:#7A6E93; }}
 </style>
 """, unsafe_allow_html=True)
 
 
 def kpi(col, value, label, sub="", tone=""):
-    col.markdown(f'<div class="stat {tone}"><div class="bar"></div><div class="l">{label}</div>'
+    col.markdown(f'<div class="stat {tone}"><div class="l">{label}</div>'
                  f'<div class="v">{value}</div><div class="s">{sub}</div></div>', unsafe_allow_html=True)
 
 
@@ -120,29 +139,35 @@ def results():
     return cv, multi, checks, versions
 
 
-@st.cache_resource(show_spinner="Training the early-warning models…")
+@st.cache_data(show_spinner=False)
 def holdout_models(_d):
-    d = _d
-    stages = stage_columns(d)
-    idx_tr, idx_te = train_test_split(np.arange(len(d)), test_size=0.2, random_state=SEED, stratify=d["Dropout"])
-    pos = d["Dropout"].iloc[idx_tr].mean()
-    out = {}
-    for stage, cols in stages.items():
-        for name in MODELS:
-            p = pipeline(name, cols, pos).fit(d[cols].iloc[idx_tr], d["Dropout"].iloc[idx_tr])
-            out[(stage, name)] = (p, p.predict_proba(d[cols].iloc[idx_te])[:, 1])
+    """Hold-out predictions saved by train.py (same seed and split), so nothing is trained at start-up."""
+    h = pd.read_csv(RESULTS / "holdout_real.csv")
+    out = {tuple(c.split("|")): (None, h[c].values) for c in h.columns if "|" in c}
+    idx_te = h["idx"].values
+    idx_tr, idx_te2 = holdout_split(_d["Dropout"])
+    assert (idx_te2 == idx_te).all(), "results/ is out of date: run python train.py"
     return out, idx_tr, idx_te
 
 
-@st.cache_resource(show_spinner="Computing SHAP explanations…")
+@st.cache_data(show_spinner=False)
+def _shap_arrays():
+    z = np.load(RESULTS / "shap_real.npz")
+    return {k: z[k] for k in z.files}
+
+
 def shap_for(_models, stage, _d, _idx_te):
-    p, _ = _models[(stage, "XGBoost")]
-    cols = stage_columns(_d)[stage]
-    Xte = _d[cols].iloc[_idx_te]
-    Xt = p.named_steps["prep"].transform(Xte)
-    names = p.named_steps["prep"].get_feature_names_out()
-    sv = shap.TreeExplainer(p.named_steps["model"]).shap_values(Xt)
-    return sv, Xt, names
+    i = STAGES.index(stage)
+    z = _shap_arrays()
+    return z[f"sv_{i}"], z[f"Xt_{i}"], list(z[f"names_{i}"])
+
+
+@st.cache_resource(show_spinner="Preparing the risk estimator…")
+def estimator_model(stage):
+    """Only the risk estimator needs a live model, so it is trained on demand for the chosen stage."""
+    cols = stage_columns(df)[stage]
+    y = df["Dropout"]
+    return pipeline("XGBoost", cols, y.iloc[IDX_TR].mean()).fit(df[cols].iloc[IDX_TR], y.iloc[IDX_TR])
 
 
 def pretty(feature_name):
@@ -174,9 +199,9 @@ def group_shap(sv, names):
 
 df = data()
 CV, MULTI, CHECKS, VERSIONS = results()
+STAGES = list(stage_columns(df))
 MODELS_FIT, IDX_TR, IDX_TE = holdout_models(df)
 Y_TE = df["Dropout"].iloc[IDX_TE].values
-STAGES = list(stage_columns(df))
 
 
 def cvm(stage, model, metric="ROC-AUC"):
@@ -190,8 +215,8 @@ def page_overview():
     for col, stage, tone in [(c[1], "At enrolment", "honey"), (c[2], "After semester 1", ""),
                              (c[3], "After semester 2", "")]:
         m, s = cvm(stage, "XGBoost")
-        kpi(col, f"{m:.2f}", f"AUC {stage.lower()}", f"± {s:.3f} across 5 folds", tone)
-    kpi(c[4], f"{CHECKS['label_shuffle_auc_xgboost_sem2']:.2f}", "AUC on shuffled labels", "leakage check passed",
+        kpi(col, f"{m:.2f}", f"AUC, {stage.lower().replace('semester', 'sem.')}", f"± {s:.3f} across 5 folds", tone)
+    kpi(c[4], f"{CHECKS['label_shuffle_auc_xgboost_sem2']:.2f}", "Shuffled-label AUC", "leakage check passed",
         "berry")
     st.markdown('<div class="section">Research question</div>', unsafe_allow_html=True)
     st.markdown('<div class="rq"><div class="rq-main">How early, and how accurately, can a university identify '
@@ -398,7 +423,7 @@ def page_estimator():
                   "Curricular units 2nd sem (grade)": gr2 if ap2 > 0 else 0.0,
                   "Curricular units 2nd sem (evaluations)": max(en2, int(base.get("Curricular units 2nd sem (evaluations)", en2)))})
     xdf = pd.DataFrame([x])[cols]
-    pipe = MODELS_FIT[(stage_r, "XGBoost")][0]
+    pipe = estimator_model(stage_r)
     risk = float(pipe.predict_proba(xdf)[0, 1])
     l, r = st.columns([1, 1.4])
     fig = go.Figure(go.Indicator(
@@ -476,12 +501,7 @@ def page_three():
     cols3 = stage_columns(df)["After semester 2"]
     y3 = df["Target"].map({"Dropout": 0, "Enrolled": 1, "Graduate": 2})
 
-    @st.cache_resource(show_spinner=False)
-    def three_class():
-        m = pipeline("XGBoost", cols3, multiclass=True).fit(df[cols3].iloc[IDX_TR], y3.iloc[IDX_TR])
-        return m.predict(df[cols3].iloc[IDX_TE])
-
-    pred3 = three_class()
+    pred3 = pd.read_csv(RESULTS / "holdout_multiclass.csv")["pred"].values
     cm3 = confusion_matrix(y3.iloc[IDX_TE], pred3, normalize="true")
     fig = px.imshow(cm3, text_auto=".0%", x=["Pred: Dropout", "Pred: Enrolled", "Pred: Graduate"],
                     y=["Dropout", "Enrolled", "Graduate"], color_continuous_scale=[[0, "#F3EEFB"], [1, LAV]],
@@ -550,26 +570,14 @@ def kresults():
             json.loads((RESULTS / "kaggle_sanity_checks.json").read_text()))
 
 
-@st.cache_resource(show_spinner="Training the same models on the Kaggle data…")
+@st.cache_data(show_spinner=False)
 def kaggle_holdout(_k):
-    idx_tr, idx_te = train_test_split(np.arange(len(_k)), test_size=0.2, random_state=SEED, stratify=_k["Dropout"])
-    X, y = _k[K_CAT + K_NUM], _k["Dropout"]
-    pos = y.iloc[idx_tr].mean()
-    out = {}
-    for name in MODELS:
-        p = kaggle_pipeline(name, pos).fit(X.iloc[idx_tr], y.iloc[idx_tr])
-        out[name] = (p, p.predict_proba(X.iloc[idx_te])[:, 1])
-    return out, idx_te
+    h = pd.read_csv(RESULTS / "holdout_kaggle.csv")
+    return {name: (None, h[name].values) for name in MODELS}, h["idx"].values
 
 
-@st.cache_resource(show_spinner="Computing SHAP explanations…")
 def kaggle_shap(_m, _k, _idx_te):
-    p = _m["XGBoost"][0]
-    Xt = p.named_steps["prep"].transform(_k[K_CAT + K_NUM].iloc[_idx_te])
-    names = [n.split("__", 1)[-1] for n in p.named_steps["prep"].get_feature_names_out()]
-    sv = shap.TreeExplainer(p.named_steps["model"]).shap_values(Xt)
-    orig = [next((c for c in K_CAT if n.startswith(c + "_")), n) for n in names]
-    return pd.DataFrame(np.abs(sv), columns=orig).T.groupby(level=0).sum().T.mean().sort_values()
+    return pd.read_csv(RESULTS / "shap_kaggle.csv", index_col=0)["mean_abs_shap"]
 
 
 KDF = kdata()
@@ -589,8 +597,8 @@ def kaggle_overview():
     kpi(c[0], f"{len(KDF):,}", "Online learners", f"{KCHECKS['dropout_rate']:.0%} likely to drop out", "ink")
     for col, name, tone in zip(c[1:4], MODELS, ["", "honey", ""]):
         m, s = kcvm(name)
-        kpi(col, f"{m:.2f}", f"AUC · {name}", f"± {s:.3f} across 5 folds", tone)
-    kpi(c[4], f"{KCHECKS['label_shuffle_auc_xgboost']:.2f}", "AUC on shuffled labels", "the same as the real labels",
+        kpi(col, f"{m:.2f}", f"AUC · {name.replace('Logistic Regression', 'Logistic Reg.')}", f"± {s:.3f} across 5 folds", tone)
+    kpi(c[4], f"{KCHECKS['label_shuffle_auc_xgboost']:.2f}", "Shuffled-label AUC", "the same as the real labels",
         "berry")
     st.markdown('<div class="section">Why look at this dataset too?</div>', unsafe_allow_html=True)
     st.markdown('<div class="rq"><div class="rq-main">This is the 10,000-learner Kaggle dataset from my personalised '
@@ -618,7 +626,8 @@ def kaggle_overview():
         fig = go.Figure(go.Bar(x=a.Model, y=a.Mean, error_y=dict(type="data", array=a.Std),
                                marker_color=[MODEL_COLOURS[m] for m in a.Model],
                                text=[f"{v:.3f}" for v in a.Mean], textposition="outside"))
-        fig.add_hline(y=0.5, line_dash="dash", line_color=BERRY, annotation_text="random guessing (0.5)")
+        fig.add_hline(y=0.5, line_dash="dash", line_color=BERRY, annotation_text="random guessing (0.5)",
+                      annotation_position="top left")
         fig.update_yaxes(range=[0, 1], title="ROC-AUC (5-fold CV)")
         st.plotly_chart(style(fig, 380), width="stretch")
 
@@ -746,7 +755,8 @@ def page_compare():
     fig = px.bar(cmp_, x="Model", y="AUC", color="Dataset", barmode="group", error_y="sd", text_auto=".3f",
                  color_discrete_map=DATASET_COLOURS,
                  title="Cross-validated ROC-AUC (real data: after semester 1)")
-    fig.add_hline(y=0.5, line_dash="dash", line_color=BERRY, annotation_text="random guessing")
+    fig.add_hline(y=0.5, line_dash="dash", line_color=BERRY, annotation_text="random guessing",
+                  annotation_position="top left")
     fig.update_yaxes(range=[0, 1.05])
     st.plotly_chart(style(fig, 400).update_layout(legend=dict(orientation="h", y=-0.15), xaxis_title=""),
                     width="stretch")
@@ -853,16 +863,28 @@ PAGES = {
                "Explainability": kaggle_explain},
     VIEWS[2]: {"Comparison and conclusions": page_compare},
 }
-st.markdown('<div class="navlabel">Dataset</div>', unsafe_allow_html=True)
-view = st.segmented_control("Dataset", VIEWS, default=VIEWS[0], key="view", label_visibility="collapsed") or VIEWS[0]
-pages = PAGES[view]
-if len(pages) > 1:
-    st.markdown('<div class="navlabel">Section</div>', unsafe_allow_html=True)
-    sec = st.pills("Section", list(pages), default=list(pages)[0], key=f"sec_{VIEWS.index(view)}",
-                   label_visibility="collapsed") or list(pages)[0]
-else:
-    sec = list(pages)[0]
-pages[sec]()
+ICONS = {"Overview": "📌", "Explore": "🔎", "Early warning": "⏱️", "Explainability": "🔍",
+         "Risk estimator": "🎯", "Fairness": "⚖️", "Three outcomes": "🎓", "Reproduce": "🔁",
+         "Explore and realism": "🔎", "Models": "⏱️", "Comparison and conclusions": "⚖️"}
+nav, main = st.columns([1, 4.2], gap="large")
+with nav:
+    with st.container(key="navrail"):
+        st.markdown('<div class="navlabel">Choose a dataset</div>', unsafe_allow_html=True)
+        with st.container(key="dsnav"):
+            view = st.radio("Dataset", VIEWS, key="view", label_visibility="collapsed")
+        pages = PAGES[view]
+        if len(pages) > 1:
+            st.markdown('<div class="navlabel">Then a section</div>', unsafe_allow_html=True)
+            with st.container(key="secnav"):
+                sec = st.radio("Section", list(pages), key=f"sec_{VIEWS.index(view)}",
+                               format_func=lambda p: f"{ICONS.get(p, '')} {p}", label_visibility="collapsed")
+        else:
+            sec = list(pages)[0]
+            st.markdown('<div class="railnote">One page: the same pipeline on both datasets, side by side, '
+                        'with conclusions.</div>', unsafe_allow_html=True)
+with main:
+    st.markdown(f'<div class="crumb">{view} &nbsp;›&nbsp; <b>{sec}</b></div>', unsafe_allow_html=True)
+    pages[sec]()
 
 st.markdown('<div class="foot">Built with Streamlit · Anuja Gaikwad · MSc Data Science, Coventry University · '
             'Real data: Realinho et al. (2022), CC BY 4.0 · Comparison data: Kaggle personalised learning dataset'

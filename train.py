@@ -3,7 +3,8 @@ train.py: reproduces every cross-validated number shown in the app.
 
     python train.py
 
-Writes results/cv_metrics.csv, results/cv_multiclass.csv, results/sanity_checks.json and results/versions.json.
+Writes the cross-validated results (cv_*.csv, sanity checks, versions) and the hold-out predictions and SHAP
+values that the app loads (holdout_*.csv, shap_*), so the app does not need to train anything when it starts.
 All randomness is fixed with SEED = 42 (see so_core.py).
 """
 import json
@@ -15,8 +16,10 @@ import sklearn
 import xgboost
 from sklearn.model_selection import StratifiedKFold, cross_validate
 
-from so_core import (K_CAT, K_NUM, MODELS, RESULTS, SEED, kaggle_pipeline, load, load_kaggle, pipeline,
-                     stage_columns)
+import shap
+
+from so_core import (K_CAT, K_NUM, MODELS, RESULTS, SEED, holdout_split, kaggle_pipeline, load, load_kaggle,
+                     pipeline, stage_columns)
 
 SCORING = {"ROC-AUC": "roc_auc", "F1": "f1", "Recall": "recall", "Precision": "precision",
            "Balanced accuracy": "balanced_accuracy"}
@@ -82,5 +85,54 @@ def main():
     print(json.dumps(kchecks, indent=2))
 
 
+def holdout():
+    """Fit each model once on the fixed 80% split and save hold-out predictions and SHAP values for the app."""
+    d = load()
+    y = d["Dropout"]
+    idx_tr, idx_te = holdout_split(y)
+    pos = y.iloc[idx_tr].mean()
+    real = pd.DataFrame({"idx": idx_te, "y": y.iloc[idx_te].values})
+    arrays = {}
+    for s_i, (stage, cols) in enumerate(stage_columns(d).items()):
+        for name in MODELS:
+            p = pipeline(name, cols, pos).fit(d[cols].iloc[idx_tr], y.iloc[idx_tr])
+            real[f"{stage}|{name}"] = p.predict_proba(d[cols].iloc[idx_te])[:, 1]
+            if name == "XGBoost":
+                Xt = p.named_steps["prep"].transform(d[cols].iloc[idx_te])
+                # SHAP on exactly the matrix the model sees; a dense copy is kept for colouring the chart
+                arrays[f"sv_{s_i}"] = shap.TreeExplainer(p.named_steps["model"]).shap_values(Xt)
+                arrays[f"Xt_{s_i}"] = Xt.toarray() if hasattr(Xt, "toarray") else np.asarray(Xt)
+                arrays[f"names_{s_i}"] = np.array(p.named_steps["prep"].get_feature_names_out(), dtype=str)
+    real.to_csv(RESULTS / "holdout_real.csv", index=False)
+    np.savez_compressed(RESULTS / "shap_real.npz", **arrays)
+
+    cols = stage_columns(d)["After semester 2"]
+    y3 = d["Target"].map({"Dropout": 0, "Enrolled": 1, "Graduate": 2})
+    m = pipeline("XGBoost", cols, multiclass=True).fit(d[cols].iloc[idx_tr], y3.iloc[idx_tr])
+    pd.DataFrame({"idx": idx_te, "y": y3.iloc[idx_te].values,
+                  "pred": m.predict(d[cols].iloc[idx_te])}).to_csv(RESULTS / "holdout_multiclass.csv", index=False)
+
+    k = load_kaggle()
+    yk = k["Dropout"]
+    ktr, kte = holdout_split(yk)
+    X = k[K_CAT + K_NUM]
+    kag = pd.DataFrame({"idx": kte, "y": yk.iloc[kte].values})
+    for name in MODELS:
+        p = kaggle_pipeline(name, yk.iloc[ktr].mean()).fit(X.iloc[ktr], yk.iloc[ktr])
+        kag[name] = p.predict_proba(X.iloc[kte])[:, 1]
+        if name == "XGBoost":
+            Xt = p.named_steps["prep"].transform(X.iloc[kte])
+            names = [n.split("__", 1)[-1] for n in p.named_steps["prep"].get_feature_names_out()]
+            sv = shap.TreeExplainer(p.named_steps["model"]).shap_values(Xt)
+            orig = [next((c for c in K_CAT if n.startswith(c + "_")), n) for n in names]
+            imp = pd.DataFrame(np.abs(sv), columns=orig).T.groupby(level=0).sum().T.mean().sort_values()
+            imp.rename("mean_abs_shap").to_csv(RESULTS / "shap_kaggle.csv")
+    kag.to_csv(RESULTS / "holdout_kaggle.csv", index=False)
+    print("Hold-out predictions and SHAP values saved.")
+
+
 if __name__ == "__main__":
-    main()
+    import sys
+    if "--holdout-only" not in sys.argv:
+        main()
+    holdout()
