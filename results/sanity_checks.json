@@ -1,0 +1,6 @@
+{
+  "label_shuffle_auc_xgboost_sem2": 0.5001698950120336,
+  "majority_baseline_accuracy": 0.6787974683544304,
+  "n_students": 4424,
+  "dropout_rate": 0.3212025316455696
+}
